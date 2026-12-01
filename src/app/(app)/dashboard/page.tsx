@@ -7,7 +7,10 @@ import {
   type EquipmentStatus,
 } from "@/lib/constants";
 import NewPatientsChart from "@/components/NewPatientsChart";
+import AgeRangeChart from "@/components/AgeRangeChart";
+import SexDistributionChart from "@/components/SexDistributionChart";
 import { markElapsedMonthsAsPending } from "@/lib/actions/payments";
+import { getFaixaEtariaPacientes, getSexoPacientes } from "@/lib/demografia";
 
 function StatCard({
   label,
@@ -151,6 +154,11 @@ export default async function DashboardPage() {
     novosPacientesPorAno
       .find((a) => a.ano === currentYear)
       ?.meses[new Date().getMonth()] ?? 0;
+
+  const [faixaEtaria, sexoPacientes] = await Promise.all([
+    getFaixaEtariaPacientes(),
+    getSexoPacientes(),
+  ]);
 
   return (
     <div className="space-y-8">
@@ -330,6 +338,49 @@ export default async function DashboardPage() {
           para mostrar/esconder no gráfico.
         </p>
       </section>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Faixa etária dos pacientes
+          </h2>
+          {faixaEtaria.totalComDados === 0 ? (
+            <p className="text-sm text-slate-400">
+              Nenhum paciente com data de nascimento cadastrada ainda.
+            </p>
+          ) : (
+            <>
+              <AgeRangeChart faixas={faixaEtaria.faixas} />
+              <p className="mt-3 text-xs text-slate-400">
+                Considerando os {faixaEtaria.totalComDados} paciente(s) com data
+                de nascimento cadastrada.
+              </p>
+            </>
+          )}
+        </section>
+
+        <section className="rounded-xl border border-slate-200 bg-white p-4">
+          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Sexo dos pacientes
+          </h2>
+          {sexoPacientes.total === 0 ? (
+            <p className="text-sm text-slate-400">
+              Nenhum paciente com sexo cadastrado ainda.
+            </p>
+          ) : (
+            <>
+              <SexDistributionChart
+                masculino={sexoPacientes.masculino}
+                feminino={sexoPacientes.feminino}
+              />
+              <p className="mt-3 text-xs text-slate-400">
+                Considerando os {sexoPacientes.total} paciente(s) com sexo
+                cadastrado.
+              </p>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }
