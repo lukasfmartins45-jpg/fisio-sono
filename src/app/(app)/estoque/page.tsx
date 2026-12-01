@@ -10,6 +10,7 @@ import { STOCK_CATEGORIAS, STOCK_CATEGORIA_LABELS, MESES } from "@/lib/constants
 import StockEntryForm from "@/components/estoque/StockEntryForm";
 import StockSaleForm from "@/components/estoque/StockSaleForm";
 import NewStockItemForm from "@/components/estoque/NewStockItemForm";
+import MovementProductFilter from "@/components/estoque/MovementProductFilter";
 
 type TipoFiltro = "TODOS" | "ENTRADA" | "SAIDA";
 
@@ -22,7 +23,7 @@ const TIPO_FILTROS: { value: TipoFiltro; label: string }[] = [
 export default async function EstoquePage({
   searchParams,
 }: {
-  searchParams: Promise<{ tipo?: string; ano?: string; mes?: string }>;
+  searchParams: Promise<{ tipo?: string; ano?: string; mes?: string; produto?: string }>;
 }) {
   const params = await searchParams;
   const hoje = new Date();
@@ -33,6 +34,7 @@ export default async function EstoquePage({
     : "TODOS";
   const ano = Number(params.ano) || hoje.getFullYear();
   const mes = params.mes ? Number(params.mes) || undefined : hoje.getMonth() + 1;
+  const produtoId = params.produto || undefined;
 
   const [
     byCategoria,
@@ -47,7 +49,7 @@ export default async function EstoquePage({
     listTopSellers("MASCARA"),
     listTopSellers("CPAP_NOVO"),
     listTopSellers("CPAP_USADO"),
-    listMovements({ tipo: tipo === "TODOS" ? undefined : tipo, ano, mes }),
+    listMovements({ tipo: tipo === "TODOS" ? undefined : tipo, ano, mes, stockItemId: produtoId }),
     listMovementYears(),
     prisma.patient.findMany({ select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
   ]);
@@ -60,8 +62,15 @@ export default async function EstoquePage({
     const novoMes = overrides.mes ?? mes ?? "TODOS";
     const query = new URLSearchParams({ tipo: novoTipo, ano: String(novoAno) });
     if (novoMes !== "TODOS") query.set("mes", String(novoMes));
+    if (produtoId) query.set("produto", produtoId);
     return `/estoque?${query.toString()}#movimentacoes`;
   }
+
+  const baseUrlProduto = (() => {
+    const query = new URLSearchParams({ tipo, ano: String(ano) });
+    if (mes) query.set("mes", String(mes));
+    return `/estoque?${query.toString()}`;
+  })();
 
   return (
     <div className="space-y-8">
@@ -158,6 +167,8 @@ export default async function EstoquePage({
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
           Movimentações
         </h2>
+
+        <MovementProductFilter items={allItems} selecionado={produtoId} baseUrl={baseUrlProduto} />
 
         <div className="flex flex-wrap gap-2">
           {TIPO_FILTROS.map((f) => (

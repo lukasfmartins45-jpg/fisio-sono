@@ -43,13 +43,15 @@ export type MovementFilters = {
   tipo?: "ENTRADA" | "SAIDA";
   ano?: number;
   mes?: number; // 1-12, só faz sentido junto com "ano"
+  stockItemId?: string;
 };
 
 export async function listMovements(filters: MovementFilters = {}) {
-  const { tipo, ano, mes } = filters;
+  const { tipo, ano, mes, stockItemId } = filters;
 
   const where: Prisma.StockMovementWhereInput = {};
   if (tipo) where.tipo = tipo;
+  if (stockItemId) where.stockItemId = stockItemId;
   if (ano) {
     const inicio = new Date(ano, mes ? mes - 1 : 0, 1);
     const fim = mes ? new Date(ano, mes, 1) : new Date(ano + 1, 0, 1);
