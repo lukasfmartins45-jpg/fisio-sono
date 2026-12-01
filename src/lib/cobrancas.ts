@@ -2,42 +2,52 @@ import { prisma } from "@/lib/prisma";
 import { MESES_LONGOS } from "@/lib/constants";
 import { markElapsedMonthsAsPending } from "@/lib/actions/payments";
 
+export type PendingItem = { ano: number; mes: number; paymentId: string };
+
 export type PendingGroup = {
   patientId: string;
   patientName: string;
   telefone: string | null;
-  ano: number;
+  itens: PendingItem[];
   paymentIds: string[];
   novosPaymentIds: string[]; // ainda sem lembrete enviado
-  meses: number[];
   valorTotal: number;
   ultimoLembreteEm: Date | null;
 };
 
 /**
  * Pagamentos pendentes de meses já decorridos (não cobra meses futuros),
- * de pacientes com locação ativa no ano corrente, agrupados por paciente.
+ * agrupados por paciente. Propositalmente NÃO filtra pela situação da
+ * locação (EM_LOCACAO/FINALIZADO): um paciente que já encerrou a locação
+ * mas ainda deve algum mês continua aparecendo aqui — só some quando quitar
+ * a dívida (o pagamento deixa de ter status PENDENTE).
  */
 export async function listPendingByPatient(): Promise<PendingGroup[]> {
   await markElapsedMonthsAsPending();
   const now = new Date();
-  const ano = now.getFullYear();
+  const anoAtual = now.getFullYear();
   const mesAtual = now.getMonth() + 1;
 
-  const [payments, priceTable] = await Promise.all([
+  const [payments, priceTables] = await Promise.all([
     prisma.monthlyPayment.findMany({
       where: {
         status: "PENDENTE",
-        mes: { lte: mesAtual },
-        rentalPeriod: { ano, status: "EM_LOCACAO" },
+        OR: [
+          { rentalPeriod: { ano: { lt: anoAtual } } },
+          { rentalPeriod: { ano: anoAtual }, mes: { lte: mesAtual } },
+        ],
       },
       include: { rentalPeriod: { include: { patient: true } } },
-      orderBy: [{ rentalPeriod: { patient: { nome: "asc" } } }, { mes: "asc" }],
+      orderBy: [
+        { rentalPeriod: { patient: { nome: "asc" } } },
+        { rentalPeriod: { ano: "asc" } },
+        { mes: "asc" },
+      ],
     }),
-    prisma.priceTable.findUnique({ where: { ano } }),
+    prisma.priceTable.findMany(),
   ]);
 
-  const valorMensal = priceTable?.valor ?? 0;
+  const valorPorAno = new Map(priceTables.map((p) => [p.ano, p.valor]));
   const groups = new Map<string, PendingGroup>();
 
   for (const p of payments) {
@@ -48,18 +58,17 @@ export async function listPendingByPatient(): Promise<PendingGroup[]> {
         patientId,
         patientName: p.rentalPeriod.patient.nome,
         telefone: p.rentalPeriod.patient.telefone,
-        ano,
+        itens: [],
         paymentIds: [],
         novosPaymentIds: [],
-        meses: [],
         valorTotal: 0,
         ultimoLembreteEm: null,
       };
       groups.set(patientId, group);
     }
+    group.itens.push({ ano: p.rentalPeriod.ano, mes: p.mes, paymentId: p.id });
     group.paymentIds.push(p.id);
-    group.meses.push(p.mes);
-    group.valorTotal += valorMensal;
+    group.valorTotal += valorPorAno.get(p.rentalPeriod.ano) ?? 0;
     if (!p.lembreteEnviadoEm) group.novosPaymentIds.push(p.id);
     if (
       p.lembreteEnviadoEm &&
@@ -72,10 +81,10 @@ export async function listPendingByPatient(): Promise<PendingGroup[]> {
   return Array.from(groups.values());
 }
 
-export function formatMesesList(meses: number[]): string {
-  const nomes = meses.map((m) => MESES_LONGOS[m - 1]);
-  if (nomes.length === 1) return nomes[0];
-  return `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+export function formatMesesList(itens: PendingItem[]): string {
+  const rotulos = itens.map((i) => `${MESES_LONGOS[i.mes - 1]}/${i.ano}`);
+  if (rotulos.length === 1) return rotulos[0];
+  return `${rotulos.slice(0, -1).join(", ")} e ${rotulos[rotulos.length - 1]}`;
 }
 
 export function formatValor(valor: number): string {
@@ -83,9 +92,5 @@ export function formatValor(valor: number): string {
 }
 
 export function reminderMessageParams(group: PendingGroup): string[] {
-  return [
-    group.patientName,
-    `${formatMesesList(group.meses)}/${group.ano}`,
-    formatValor(group.valorTotal),
-  ];
+  return [group.patientName, formatMesesList(group.itens), formatValor(group.valorTotal)];
 }

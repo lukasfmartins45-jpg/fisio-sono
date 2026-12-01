@@ -46,11 +46,9 @@ export default async function CobrancasPage() {
                 </td>
                 <td className="px-4 py-2 text-center">
                   <span className="inline-flex items-center justify-center rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                    {g.meses.length}
+                    {g.itens.length}
                   </span>
-                  <p className="mt-1 text-xs text-slate-400">
-                    {formatMesesList(g.meses)}/{g.ano}
-                  </p>
+                  <p className="mt-1 text-xs text-slate-400">{formatMesesList(g.itens)}</p>
                 </td>
                 <td className="px-4 py-2 font-medium text-slate-800">
                   {formatValor(g.valorTotal)}
