@@ -64,13 +64,23 @@ export async function ensureInitialPaymentsForNewPatient(
   revalidatePath(`/pacientes/${patientId}`);
 }
 
+/** Mesmo dia do mês do início da locação, dentro do mês informado (com
+ * ajuste se esse mês for mais curto — ex: início dia 31 cai no dia 28/29
+ * em fevereiro). */
+function dataAniversarioMensal(ano: number, mesIndex0: number, dia: number): Date {
+  const ultimoDiaDoMes = new Date(ano, mesIndex0 + 1, 0).getDate();
+  return new Date(ano, mesIndex0, Math.min(dia, ultimoDiaDoMes));
+}
+
 /**
  * Mantém os meses de locações ativas sempre em dia: garante que todo
  * paciente com locação ativa já tenha o período do ano corrente criado
  * (mesmo virando o ano sem ninguém mexer manualmente), e marca como
- * "pendente" todo mês já iniciado que ainda não tem status (nem pago,
- * nem cortesia) — assim, a cada mês que passa, o sistema já cobra sozinho,
- * sem precisar que alguém marque nada à mão.
+ * "pendente" todo mês cujo ciclo mensal (contado a partir do dia exato do
+ * início da locação de cada paciente, não do dia 1º do mês) já se
+ * completou e ainda não tem status (nem pago, nem cortesia). Assim, cada
+ * paciente só fica devendo a partir do seu próprio "aniversário" mensal,
+ * não no mesmo dia que todo mundo.
  */
 export async function markElapsedMonthsAsPending() {
   const now = new Date();
@@ -89,9 +99,6 @@ export async function markElapsedMonthsAsPending() {
     await getOrCreateRentalPeriod(patient.id, ano);
   }
 
-  // Não marca como pendente nenhum mês anterior ao início real da locação
-  // de cada paciente, então busca período por período (não dá pra fazer
-  // isso num updateMany só, porque o "mês mínimo" depende do paciente).
   const periodos = await prisma.rentalPeriod.findMany({
     where: { ano, status: "EM_LOCACAO" },
     include: {
@@ -103,11 +110,21 @@ export async function markElapsedMonthsAsPending() {
   const idsParaPendente: string[] = [];
   for (const periodo of periodos) {
     const inicio = periodo.patient.inicioLocacao;
-    const mesInicio = inicio && inicio.getFullYear() === ano ? inicio.getMonth() + 1 : 1;
-    for (const pagamento of periodo.payments) {
-      if (pagamento.mes >= mesInicio && pagamento.mes <= mesAtual) {
-        idsParaPendente.push(pagamento.id);
+    if (!inicio) {
+      // Sem data de início cadastrada: não dá pra saber o "aniversário"
+      // mensal, então cai no critério simples de mês já iniciado.
+      for (const pagamento of periodo.payments) {
+        if (pagamento.mes <= mesAtual) idsParaPendente.push(pagamento.id);
       }
+      continue;
+    }
+
+    const diaInicio = inicio.getDate();
+    const mesInicio = inicio.getFullYear() === ano ? inicio.getMonth() + 1 : 0;
+    for (const pagamento of periodo.payments) {
+      if (pagamento.mes < mesInicio) continue; // nunca mês anterior ao início
+      const limite = dataAniversarioMensal(ano, pagamento.mes - 1, diaInicio);
+      if (now >= limite) idsParaPendente.push(pagamento.id);
     }
   }
 
@@ -140,6 +157,50 @@ export async function revertPendingBeforeRentalStart() {
     const mesInicio = inicio.getMonth() + 1;
     for (const pagamento of periodo.payments) {
       if (pagamento.mes < mesInicio) idsParaReverter.push(pagamento.id);
+    }
+  }
+
+  if (idsParaReverter.length > 0) {
+    await prisma.monthlyPayment.updateMany({
+      where: { id: { in: idsParaReverter } },
+      data: { status: null },
+    });
+  }
+  return idsParaReverter.length;
+}
+
+/**
+ * Correção de uso único: reverte meses que viraram "pendente" cedo demais,
+ * no dia 1º do mês, sem respeitar o dia exato do início da locação de cada
+ * paciente (bug corrigido em markElapsedMonthsAsPending). Preserva o único
+ * mês que é sempre antecipado de propósito: o mês seguinte ao cadastro.
+ */
+export async function revertPrematurePending() {
+  const now = new Date();
+  const periodos = await prisma.rentalPeriod.findMany({
+    include: {
+      patient: { select: { inicioLocacao: true } },
+      payments: { where: { status: "PENDENTE" } },
+    },
+  });
+
+  const idsParaReverter: string[] = [];
+  for (const periodo of periodos) {
+    const inicio = periodo.patient.inicioLocacao;
+    if (!inicio) continue;
+    const diaInicio = inicio.getDate();
+    const inicioAno = inicio.getFullYear();
+    const inicioMes = inicio.getMonth() + 1;
+    const proximoMes = inicioMes === 12 ? 1 : inicioMes + 1;
+    const proximoAno = inicioMes === 12 ? inicioAno + 1 : inicioAno;
+
+    for (const pagamento of periodo.payments) {
+      const ehMesSeguinteAoCadastro =
+        periodo.ano === proximoAno && pagamento.mes === proximoMes;
+      if (ehMesSeguinteAoCadastro) continue;
+
+      const limite = dataAniversarioMensal(periodo.ano, pagamento.mes - 1, diaInicio);
+      if (now < limite) idsParaReverter.push(pagamento.id);
     }
   }
 
