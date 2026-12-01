@@ -25,6 +25,7 @@ model Patient {
   cpf                     String?
   rg                      String?
   dataNascimento          DateTime?
+  sexo                    String? // MASCULINO | FEMININO
   telefone                String?
   endereco                String?
   cidade                  String?

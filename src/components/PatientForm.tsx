@@ -6,6 +6,8 @@ import {
   ADESAO_TERAPIA,
   ADESAO_TERAPIA_LABELS,
   CPAP_TIPOS_VENDA,
+  SEXO_OPCOES,
+  SEXO_LABELS,
 } from "@/lib/constants";
 import type { PatientFormState } from "@/lib/actions/patients";
 
@@ -96,6 +98,21 @@ export default function PatientForm({
           defaultValue={toDateInput(patient?.dataNascimento)}
           className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
         />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-slate-700">Sexo</label>
+        <select
+          name="sexo"
+          defaultValue={patient?.sexo ?? ""}
+          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        >
+          <option value="">—</option>
+          {SEXO_OPCOES.map((s) => (
+            <option key={s} value={s}>
+              {SEXO_LABELS[s]}
+            </option>
+          ))}
+        </select>
       </div>
       <div>
         <label className="block text-sm font-medium text-slate-700">

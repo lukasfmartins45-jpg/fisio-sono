@@ -13,6 +13,14 @@ export const EQUIPMENT_STATUS_LABELS: Record<EquipmentStatus, string> = {
   EM_MANUTENCAO: "Em manutenção",
 };
 
+export const SEXO_OPCOES = ["MASCULINO", "FEMININO"] as const;
+export type Sexo = (typeof SEXO_OPCOES)[number];
+
+export const SEXO_LABELS: Record<Sexo, string> = {
+  MASCULINO: "Masculino",
+  FEMININO: "Feminino",
+};
+
 export const ADESAO_TERAPIA = ["SIM", "NAO", "PRE_OP"] as const;
 export type AdesaoTerapia = (typeof ADESAO_TERAPIA)[number];
 

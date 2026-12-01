@@ -32,6 +32,7 @@ function parsePatientForm(formData: FormData) {
     cpf: text(formData, "cpf"),
     rg: text(formData, "rg"),
     dataNascimento: parseDate(formData.get("dataNascimento")),
+    sexo: text(formData, "sexo"),
     telefone: text(formData, "telefone"),
     endereco: text(formData, "endereco"),
     cidade: text(formData, "cidade"),
