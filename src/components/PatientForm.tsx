@@ -88,6 +88,17 @@ export default function PatientForm({
       </div>
       <div>
         <label className="block text-sm font-medium text-slate-700">
+          Data de nascimento
+        </label>
+        <input
+          name="dataNascimento"
+          type="date"
+          defaultValue={toDateInput(patient?.dataNascimento)}
+          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-slate-700">
           WhatsApp do paciente
         </label>
         <input
