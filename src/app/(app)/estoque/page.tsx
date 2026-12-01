@@ -1,26 +1,67 @@
+import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import {
   listStockItemsByCategoria,
   listTopSellers,
-  listRecentMovements,
+  listMovements,
+  listMovementYears,
 } from "@/lib/estoque";
-import { STOCK_CATEGORIAS, STOCK_CATEGORIA_LABELS } from "@/lib/constants";
+import { STOCK_CATEGORIAS, STOCK_CATEGORIA_LABELS, MESES } from "@/lib/constants";
 import StockEntryForm from "@/components/estoque/StockEntryForm";
 import StockSaleForm from "@/components/estoque/StockSaleForm";
 import NewStockItemForm from "@/components/estoque/NewStockItemForm";
 
-export default async function EstoquePage() {
-  const [byCategoria, maisVendidasMascaras, maisVendidosCpapNovo, maisVendidosCpapUsado, recentes, patients] =
-    await Promise.all([
-      listStockItemsByCategoria(),
-      listTopSellers("MASCARA"),
-      listTopSellers("CPAP_NOVO"),
-      listTopSellers("CPAP_USADO"),
-      listRecentMovements(),
-      prisma.patient.findMany({ select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
-    ]);
+type TipoFiltro = "TODOS" | "ENTRADA" | "SAIDA";
+
+const TIPO_FILTROS: { value: TipoFiltro; label: string }[] = [
+  { value: "TODOS", label: "Todas" },
+  { value: "ENTRADA", label: "Entradas" },
+  { value: "SAIDA", label: "Saídas" },
+];
+
+export default async function EstoquePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tipo?: string; ano?: string; mes?: string }>;
+}) {
+  const params = await searchParams;
+  const hoje = new Date();
+  const tipo: TipoFiltro = (["TODOS", "ENTRADA", "SAIDA"] as const).includes(
+    params.tipo as TipoFiltro
+  )
+    ? (params.tipo as TipoFiltro)
+    : "TODOS";
+  const ano = Number(params.ano) || hoje.getFullYear();
+  const mes = params.mes ? Number(params.mes) || undefined : hoje.getMonth() + 1;
+
+  const [
+    byCategoria,
+    maisVendidasMascaras,
+    maisVendidosCpapNovo,
+    maisVendidosCpapUsado,
+    recentes,
+    anosDisponiveis,
+    patients,
+  ] = await Promise.all([
+    listStockItemsByCategoria(),
+    listTopSellers("MASCARA"),
+    listTopSellers("CPAP_NOVO"),
+    listTopSellers("CPAP_USADO"),
+    listMovements({ tipo: tipo === "TODOS" ? undefined : tipo, ano, mes }),
+    listMovementYears(),
+    prisma.patient.findMany({ select: { id: true, nome: true }, orderBy: { nome: "asc" } }),
+  ]);
 
   const allItems = STOCK_CATEGORIAS.flatMap((c) => byCategoria.get(c) ?? []);
+
+  function hrefComFiltro(overrides: { tipo?: TipoFiltro; ano?: number; mes?: number | "TODOS" }) {
+    const novoTipo = overrides.tipo ?? tipo;
+    const novoAno = overrides.ano ?? ano;
+    const novoMes = overrides.mes ?? mes ?? "TODOS";
+    const query = new URLSearchParams({ tipo: novoTipo, ano: String(novoAno) });
+    if (novoMes !== "TODOS") query.set("mes", String(novoMes));
+    return `/estoque?${query.toString()}#movimentacoes`;
+  }
 
   return (
     <div className="space-y-8">
@@ -113,10 +154,69 @@ export default async function EstoquePage() {
         </div>
       </section>
 
-      <section className="space-y-3">
+      <section id="movimentacoes" className="space-y-3">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Movimentações recentes
+          Movimentações
         </h2>
+
+        <div className="flex flex-wrap gap-2">
+          {TIPO_FILTROS.map((f) => (
+            <Link
+              key={f.value}
+              href={hrefComFiltro({ tipo: f.value })}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                tipo === f.value
+                  ? "bg-slate-900 text-white"
+                  : "border border-slate-300 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {f.label}
+            </Link>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {anosDisponiveis.map((a) => (
+            <Link
+              key={a}
+              href={hrefComFiltro({ ano: a })}
+              className={`rounded-lg px-3 py-1.5 text-sm font-medium ${
+                ano === a
+                  ? "bg-blue-600 text-white"
+                  : "border border-slate-300 text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              {a}
+            </Link>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={hrefComFiltro({ mes: "TODOS" })}
+            className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+              !mes
+                ? "bg-slate-700 text-white"
+                : "border border-slate-200 text-slate-600 hover:bg-slate-100"
+            }`}
+          >
+            Ano todo
+          </Link>
+          {MESES.map((label, i) => (
+            <Link
+              key={label}
+              href={hrefComFiltro({ mes: i + 1 })}
+              className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                mes === i + 1
+                  ? "bg-slate-700 text-white"
+                  : "border border-slate-200 text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              {label}
+            </Link>
+          ))}
+        </div>
+
         <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
@@ -155,7 +255,7 @@ export default async function EstoquePage() {
               {recentes.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
-                    Nenhuma movimentação registrada ainda.
+                    Nenhuma movimentação nesse filtro.
                   </td>
                 </tr>
               )}

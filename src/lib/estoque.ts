@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import { STOCK_CATEGORIAS, type StockCategoria } from "@/lib/constants";
 
 export async function listStockItemsByCategoria() {
@@ -38,10 +39,34 @@ export async function listTopSellers(categoria: StockCategoria, limit = 5) {
     .slice(0, limit);
 }
 
-export async function listRecentMovements(limit = 30) {
+export type MovementFilters = {
+  tipo?: "ENTRADA" | "SAIDA";
+  ano?: number;
+  mes?: number; // 1-12, só faz sentido junto com "ano"
+};
+
+export async function listMovements(filters: MovementFilters = {}) {
+  const { tipo, ano, mes } = filters;
+
+  const where: Prisma.StockMovementWhereInput = {};
+  if (tipo) where.tipo = tipo;
+  if (ano) {
+    const inicio = new Date(ano, mes ? mes - 1 : 0, 1);
+    const fim = mes ? new Date(ano, mes, 1) : new Date(ano + 1, 0, 1);
+    where.data = { gte: inicio, lt: fim };
+  }
+
   return prisma.stockMovement.findMany({
+    where,
     orderBy: { data: "desc" },
-    take: limit,
     include: { stockItem: true, patient: { select: { id: true, nome: true } } },
   });
+}
+
+/** Anos com pelo menos uma movimentação registrada (do mais novo pro mais antigo). */
+export async function listMovementYears(): Promise<number[]> {
+  const movimentos = await prisma.stockMovement.findMany({ select: { data: true } });
+  const anos = new Set(movimentos.map((m) => m.data.getFullYear()));
+  anos.add(new Date().getFullYear());
+  return Array.from(anos).sort((a, b) => b - a);
 }
