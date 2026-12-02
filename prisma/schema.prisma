@@ -59,6 +59,7 @@ model Equipment {
   manutencaoHoras  Int?
   tipoManutencao   String?
   dataManutencao   DateTime?
+  dataInicioUso    DateTime? // quando o equipamento começou a ser usado/locado (base pra calcular vida útil)
   status           String   @default("DISPONIVEL") // DISPONIVEL | EM_LOCACAO | VENDIDO | EM_MANUTENCAO
   patients         Patient[]
   assignments      EquipmentAssignment[]

@@ -23,9 +23,19 @@ function parseEquipmentForm(formData: FormData) {
   const manutencaoHoras = manutencaoHorasRaw ? Number(manutencaoHorasRaw) : null;
   const tipoManutencao = String(formData.get("tipoManutencao") ?? "").trim() || null;
   const dataManutencao = parseDate(formData.get("dataManutencao"));
+  const dataInicioUso = parseDate(formData.get("dataInicioUso"));
   const status = String(formData.get("status") ?? "DISPONIVEL");
 
-  return { numeroSerie, tipo, obs, manutencaoHoras, tipoManutencao, dataManutencao, status };
+  return {
+    numeroSerie,
+    tipo,
+    obs,
+    manutencaoHoras,
+    tipoManutencao,
+    dataManutencao,
+    dataInicioUso,
+    status,
+  };
 }
 
 export async function createEquipmentAction(

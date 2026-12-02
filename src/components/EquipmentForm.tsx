@@ -66,6 +66,20 @@ export default function EquipmentForm({
       </div>
       <div>
         <label className="block text-sm font-medium text-slate-700">
+          Data de início de uso
+        </label>
+        <input
+          name="dataInicioUso"
+          type="date"
+          defaultValue={toDateInput(equipment?.dataInicioUso)}
+          className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+        />
+        <p className="mt-1 text-xs text-slate-400">
+          Usada para calcular a vida útil (meses em locação x meses parado).
+        </p>
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-slate-700">
           Horas de uso (manutenção)
         </label>
         <input
